@@ -634,6 +634,27 @@ button, input, textarea {
   font-size: 12px;
 }
 
+.presence-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(47, 158, 68, 0.12);
+  color: var(--success);
+  white-space: nowrap;
+}
+
+.presence-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--success);
+  animation: pulseDot 2s infinite;
+}
+
 .progress-pill {
   font-size: 12px;
   font-weight: 600;
@@ -650,15 +671,38 @@ button, input, textarea {
   gap: 5px;
   font-size: 12px;
   color: var(--text-muted);
-  padding: 0 6px;
+  padding: 4px 8px;
   white-space: nowrap;
+  border: none;
+  background: transparent;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+}
+
+.save-status:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
 }
 
 .save-dot {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: var(--success);
+}
+
+.save-dot.syncing {
+  background: var(--accent);
+  animation: pulseDot 1s infinite;
+}
+
+.save-dot.local {
+  background: #d97706;
+}
+
+.save-dot.error {
+  background: var(--danger);
 }
 
 .lock-btn {
@@ -1603,6 +1647,69 @@ button, input, textarea {
   .save-status {
     display: none;
   }
+}
+
+.sync-modal-card {
+  max-width: 480px;
+}
+
+.sync-modal-body {
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--text-secondary);
+  margin-bottom: 16px;
+}
+
+.sync-modal-body p {
+  margin: 0 0 10px;
+}
+
+.sync-modal-body code {
+  background: var(--bg-input);
+  padding: 2px 5px;
+  border-radius: 4px;
+  font-size: 12.5px;
+  color: var(--text-primary);
+}
+
+.sync-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+
+.sync-badge.live {
+  background: rgba(47, 158, 68, 0.12);
+  color: var(--success);
+}
+
+.sync-badge.local {
+  background: rgba(217, 119, 6, 0.12);
+  color: #d97706;
+}
+
+.sync-badge.error {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.sync-steps {
+  margin: 8px 0 0;
+  padding-left: 18px;
+}
+
+.sync-steps li {
+  margin-bottom: 5px;
+}
+
+@keyframes pulseDot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
 }
 
 @keyframes fadeSlideUp {

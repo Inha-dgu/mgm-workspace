@@ -148,7 +148,12 @@
     iconTarget: null,     // { kind: 'page', pageId } | { kind: 'callout', blockId }
     linkModalContext: null, // { mode: 'create'|'edit', insertAfterId, blockId }
     dragBlockId: null,
-    toastTimer: null
+    toastTimer: null,
+    syncStatus: 'local',
+    syncError: '',
+    onlineCount: 0,
+    lastLocalEditByBlock: {},
+    lastLocalTitleEditAt: 0
   };
 
   /* ==================== DOM REFS ==================== */
@@ -178,7 +183,10 @@
     resetDataBtn: document.getElementById('resetDataBtn'),
 
     breadcrumbs: document.getElementById('breadcrumbs'),
+    presencePill: document.getElementById('presencePill'),
     todoProgressPill: document.getElementById('todoProgressPill'),
+    syncStatusBtn: document.getElementById('syncStatusBtn'),
+    saveDot: document.getElementById('saveDot'),
     saveStatusText: document.getElementById('saveStatusText'),
     undoBtn: document.getElementById('undoBtn'),
     themeToggleBtn: document.getElementById('themeToggleBtn'),
@@ -213,6 +221,11 @@
     linkModalForm: document.getElementById('linkModalForm'),
     linkTitleInput: document.getElementById('linkTitleInput'),
     linkUrlInput: document.getElementById('linkUrlInput'),
+
+    syncModal: document.getElementById('syncModal'),
+    syncModalClose: document.getElementById('syncModalClose'),
+    syncModalOk: document.getElementById('syncModalOk'),
+    syncModalBody: document.getElementById('syncModalBody'),
 
     toast: document.getElementById('toast')
   };
@@ -315,29 +328,239 @@
     }
     state.workspace = clone(window.MGM_DEFAULT_DATA);
     state.currentPageId = state.workspace.rootPageId;
-    persistWorkspace(false);
+    persistWorkspace({ localOnly: true });
   }
 
-  function persistWorkspace(showSavingFeedback) {
+  function persistWorkspace(options) {
+    var opts = (options && typeof options === 'object') ? options : {};
+    if (options === false) opts.localOnly = true;
+
     var page = getCurrentPage();
     var now = new Date().toISOString();
-    if (page) page.updatedAt = now;
-    state.workspace.updatedAt = now;
+    if (!opts.localOnly) {
+      if (page) page.updatedAt = now;
+      state.workspace.updatedAt = now;
+    }
+
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state.workspace));
     } catch (e) {
       showToast('브라우저 저장 공간이 부족합니다. JSON 백업을 권장합니다.');
     }
-    if (showSavingFeedback !== false) {
-      el.saveStatusText.textContent = '저장 중...';
-      clearTimeout(persistWorkspace._timer);
-      persistWorkspace._timer = setTimeout(function () {
-        el.saveStatusText.textContent = '자동 저장됨';
-      }, 320);
-    }
+
     if (page) {
       el.pageUpdatedAt.textContent = '마지막 수정: ' + formatDateTime(page.updatedAt);
     }
+
+    if (opts.localOnly) return;
+
+    // Cloud real-time sync (when Firebase is configured)
+    var sync = window.MGMRealtimeSync;
+    if (sync && sync.isConfigured()) {
+      if (opts.mode === 'all') {
+        sync.replaceAllPages(state.workspace);
+      } else if (Array.isArray(opts.pageIds)) {
+        opts.pageIds.forEach(function (pid) {
+          var p = state.workspace.pages[pid];
+          if (p) {
+            p.updatedAt = now;
+            sync.savePage(p, true);
+          }
+        });
+      } else if (page) {
+        sync.savePage(page, !opts.debounced);
+      }
+      return;
+    }
+
+    // Local-only visual feedback
+    el.saveStatusText.textContent = '저장 중...';
+    clearTimeout(persistWorkspace._timer);
+    persistWorkspace._timer = setTimeout(function () {
+      el.saveStatusText.textContent = '로컬 저장됨';
+    }, 320);
+  }
+
+  /* ==================== REALTIME CLOUD SYNC ==================== */
+  function updateSyncStatusUI(status, errMsg) {
+    state.syncStatus = status;
+    state.syncError = errMsg || '';
+
+    el.saveDot.classList.remove('syncing', 'local', 'error');
+    if (status === 'synced') {
+      el.saveStatusText.textContent = '실시간 동기화됨';
+    } else if (status === 'syncing') {
+      el.saveDot.classList.add('syncing');
+      el.saveStatusText.textContent = '동기화 중...';
+    } else if (status === 'connecting') {
+      el.saveDot.classList.add('syncing');
+      el.saveStatusText.textContent = '연결 중...';
+    } else if (status === 'error') {
+      el.saveDot.classList.add('error');
+      el.saveStatusText.textContent = '동기화 오류';
+    } else {
+      el.saveDot.classList.add('local');
+      el.saveStatusText.textContent = '로컬 모드';
+    }
+  }
+
+  function updatePresenceUI(count) {
+    state.onlineCount = count || 0;
+    if (count > 0 && state.syncStatus !== 'local') {
+      el.presencePill.innerHTML = '<span class="presence-dot"></span><span>' + count + '명 접속 중</span>';
+      el.presencePill.classList.remove('hidden');
+    } else {
+      el.presencePill.classList.add('hidden');
+    }
+  }
+
+  function captureActiveEditorFocus() {
+    var active = document.activeElement;
+    if (!active) return null;
+
+    if (active === el.pageTitleInput) {
+      return {
+        kind: 'title',
+        start: active.selectionStart,
+        end: active.selectionEnd,
+        value: active.value
+      };
+    }
+
+    var row = active.closest && active.closest('.block-row');
+    if (row && (active.classList.contains('block-input') || active.classList.contains('toggle-content-input'))) {
+      return {
+        kind: 'block',
+        blockId: row.dataset.blockId,
+        field: active.classList.contains('toggle-content-input') ? 'content' : 'text',
+        start: active.selectionStart,
+        end: active.selectionEnd,
+        value: active.value
+      };
+    }
+    return null;
+  }
+
+  function restoreActiveEditorFocus(focusInfo) {
+    if (!focusInfo) return;
+    requestAnimationFrame(function () {
+      var target = null;
+      if (focusInfo.kind === 'title') {
+        target = el.pageTitleInput;
+      } else if (focusInfo.kind === 'block') {
+        var row = el.blockList.querySelector('.block-row[data-block-id="' + focusInfo.blockId + '"]');
+        if (row) {
+          target = row.querySelector(focusInfo.field === 'content' ? '.toggle-content-input' : '.block-input');
+        }
+      }
+      if (!target) return;
+      target.focus();
+      var maxLen = target.value.length;
+      var s = Math.min(focusInfo.start || 0, maxLen);
+      var e = Math.min(focusInfo.end || 0, maxLen);
+      try {
+        target.setSelectionRange(s, e);
+      } catch (err) {
+        // Ignore selection error
+      }
+    });
+  }
+
+  function handleRemotePagesSnapshot(payload) {
+    if (!payload || !payload.pages) return;
+    if (payload.isLocalOnly) return;
+
+    var incomingPages = payload.pages;
+    var incomingIds = Object.keys(incomingPages);
+    if (incomingIds.length === 0) return;
+
+    var focusInfo = captureActiveEditorFocus();
+    var now = Date.now();
+
+    // Preserve in-progress local typing in the exact field currently being edited
+    var curPageId = state.currentPageId;
+    var incomingCur = incomingPages[curPageId];
+    if (incomingCur && focusInfo) {
+      if (focusInfo.kind === 'title' && (now - state.lastLocalTitleEditAt) < 1500) {
+        incomingCur.title = focusInfo.value;
+      } else if (
+        focusInfo.kind === 'block' &&
+        state.lastLocalEditByBlock[focusInfo.blockId] &&
+        (now - state.lastLocalEditByBlock[focusInfo.blockId]) < 1500
+      ) {
+        var matchBlk = incomingCur.blocks.find(function (b) { return b.id === focusInfo.blockId; });
+        if (matchBlk) {
+          matchBlk[focusInfo.field] = focusInfo.value;
+        }
+      }
+    }
+
+    state.workspace.pages = incomingPages;
+    if (!state.workspace.pages[state.workspace.rootPageId]) {
+      var fallbackRoot = incomingPages['page-home'] ? 'page-home' : incomingIds[0];
+      state.workspace.rootPageId = fallbackRoot;
+    }
+    if (!state.workspace.pages[state.currentPageId]) {
+      state.currentPageId = state.workspace.rootPageId;
+    }
+
+    persistWorkspace({ localOnly: true });
+    renderAll();
+    restoreActiveEditorFocus(focusInfo);
+
+    if (payload.remoteUpdatedPageIds && payload.remoteUpdatedPageIds.length > 0) {
+      el.saveStatusText.textContent = '실시간 반영됨';
+      clearTimeout(handleRemotePagesSnapshot._timer);
+      handleRemotePagesSnapshot._timer = setTimeout(function () {
+        if (state.syncStatus === 'synced') {
+          el.saveStatusText.textContent = '실시간 동기화됨';
+        }
+      }, 2000);
+    }
+  }
+
+  function startRealtimeSync() {
+    var sync = window.MGMRealtimeSync;
+    if (!sync) {
+      updateSyncStatusUI('local');
+      return;
+    }
+    sync.connect({
+      workspaceKey: PASSWORD_SHA256,
+      initialWorkspace: state.workspace,
+      onPagesSnapshot: handleRemotePagesSnapshot,
+      onStatusChange: updateSyncStatusUI,
+      onPresenceChange: updatePresenceUI
+    });
+  }
+
+  function openSyncModal() {
+    var cfg = window.MGM_FIREBASE_CONFIG || {};
+    var html = '';
+    if (state.syncStatus === 'synced' || state.syncStatus === 'syncing' || state.syncStatus === 'connecting') {
+      html += '<div class="sync-badge live">● 실시간 공동 편집 연결됨</div>';
+      html += '<p>모든 임원진의 수정 사항이 Firebase Firestore를 통해 <strong>실시간으로 자동 동기화</strong>됩니다.</p>';
+      html += '<p>연결된 프로젝트: <code>' + escapeHtml(cfg.projectId || '-') + '</code><br/>현재 접속 인원: <strong>' + Math.max(1, state.onlineCount) + '명</strong></p>';
+    } else if (state.syncStatus === 'error') {
+      html += '<div class="sync-badge error">● 실시간 동기화 오류</div>';
+      html += '<p>' + escapeHtml(state.syncError || '연결 중 문제가 발생했습니다.') + '</p>';
+      html += '<p>네트워크 연결 또는 <code>FIREBASE_SETUP.md</code>의 Firestore 보안 규칙을 확인해 주세요.</p>';
+    } else {
+      html += '<div class="sync-badge local">● 현재 로컬 저장 모드</div>';
+      html += '<p>아직 Firebase가 연결되지 않아 수정 내용이 <strong>현재 브라우저에만 저장</strong>됩니다.</p>';
+      html += '<p>여러 임원진이 실시간으로 함께 수정하려면 아래 3단계만 설정하면 됩니다 (무료):</p>';
+      html += '<ol class="sync-steps">';
+      html += '<li>Firebase 콘솔에서 무료 프로젝트 및 <strong>Firestore Database</strong> 생성</li>';
+      html += '<li>프로젝트의 <code>firebase-config.js</code>에 웹 앱 설정값 붙여넣기</li>';
+      html += '<li><code>FIREBASE_SETUP.md</code>의 보안 규칙 적용 후 GitHub/Netlify에 반영</li>';
+      html += '</ol>';
+    }
+    el.syncModalBody.innerHTML = html;
+    el.syncModal.classList.remove('hidden');
+  }
+
+  function closeSyncModal() {
+    el.syncModal.classList.add('hidden');
   }
 
   function pushUndo() {
@@ -359,7 +582,7 @@
       ? snap.currentPageId
       : state.workspace.rootPageId;
     el.undoBtn.disabled = state.undoStack.length === 0;
-    persistWorkspace();
+    persistWorkspace({ mode: 'all' });
     renderAll();
     showToast('실행 취소되었습니다.');
   }
@@ -382,9 +605,13 @@
     el.authPassword.value = '';
     el.authError.textContent = '';
     renderAll();
+    startRealtimeSync();
   }
 
   function lockApp() {
+    if (window.MGMRealtimeSync) {
+      window.MGMRealtimeSync.disconnect();
+    }
     sessionStorage.removeItem(AUTH_SESSION_KEY);
     localStorage.removeItem(AUTH_LOCAL_KEY);
     closeAllPopovers();
@@ -522,7 +749,7 @@
       parent.blocks.push(newBlock);
     }
 
-    persistWorkspace();
+    persistWorkspace({ pageIds: [parent.id, newPageId] });
     navigateToPage(newPageId);
     setTimeout(function () {
       el.pageTitleInput.focus();
@@ -563,7 +790,7 @@
       state.currentPageId = state.workspace.rootPageId;
     }
 
-    persistWorkspace();
+    persistWorkspace({ mode: 'all' });
     renderAll();
     showToast('페이지가 삭제되었습니다.');
   }
@@ -644,7 +871,7 @@
           blocks: [{ id: genId('blk'), type: 'text', text: '' }]
         };
         page.blocks[idx] = { id: page.blocks[idx].id, type: 'page_link', pageId: newPageId };
-        persistWorkspace();
+        persistWorkspace({ pageIds: [page.id, newPageId] });
         navigateToPage(newPageId);
         setTimeout(function () {
           el.pageTitleInput.focus();
@@ -1052,8 +1279,9 @@
       contentTa.value = blk.content || '';
       contentTa.addEventListener('input', function () {
         blk.content = contentTa.value;
+        state.lastLocalEditByBlock[blk.id] = Date.now();
         autoResize(contentTa);
-        persistWorkspace();
+        persistWorkspace({ debounced: true });
       });
       tBody.appendChild(contentTa);
 
@@ -1161,8 +1389,9 @@
 
     ta.addEventListener('input', function () {
       blk.text = ta.value;
+      state.lastLocalEditByBlock[blk.id] = Date.now();
       autoResize(ta);
-      persistWorkspace();
+      persistWorkspace({ debounced: true });
 
       // Markdown shortcuts on space (only when text block)
       if (blk.type === 'text') {
@@ -1468,7 +1697,7 @@
         pushUndo();
         state.workspace = parsed;
         state.currentPageId = parsed.rootPageId;
-        persistWorkspace();
+        persistWorkspace({ mode: 'all' });
         renderAll();
         showToast('JSON 백업을 성공적으로 불러왔습니다.');
       } catch (err) {
@@ -1485,7 +1714,7 @@
     pushUndo();
     state.workspace = clone(window.MGM_DEFAULT_DATA);
     state.currentPageId = state.workspace.rootPageId;
-    persistWorkspace();
+    persistWorkspace({ mode: 'all' });
     renderAll();
     showToast('초기 템플릿으로 재설정되었습니다.');
   }
@@ -1564,9 +1793,10 @@
     el.pageTitleInput.addEventListener('input', function () {
       var page = getCurrentPage();
       page.title = el.pageTitleInput.value;
+      state.lastLocalTitleEditAt = Date.now();
       autoResize(el.pageTitleInput);
       document.title = (page.title || '제목 없음') + ' — 임원진 워크스페이스';
-      persistWorkspace();
+      persistWorkspace({ debounced: true });
       renderSidebarTree();
       renderBreadcrumbs();
     });
@@ -1753,6 +1983,14 @@
       showToast('링크가 저장되었습니다.');
     });
 
+    // Sync modal
+    el.syncStatusBtn.addEventListener('click', openSyncModal);
+    el.syncModalClose.addEventListener('click', closeSyncModal);
+    el.syncModalOk.addEventListener('click', closeSyncModal);
+    el.syncModal.addEventListener('click', function (e) {
+      if (e.target === el.syncModal) closeSyncModal();
+    });
+
     // Global click-outside to close popovers
     document.addEventListener('click', function (e) {
       if (
@@ -1770,6 +2008,7 @@
       if (e.key === 'Escape') {
         closeAllPopovers();
         closeLinkModal();
+        closeSyncModal();
       }
     });
 

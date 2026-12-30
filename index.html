@@ -133,11 +133,12 @@
         </div>
 
         <div class="topbar-right">
+          <span id="presencePill" class="presence-pill hidden" title="현재 접속 중인 임원진 수"></span>
           <span id="todoProgressPill" class="progress-pill hidden" title="현재 페이지 할 일 진행률"></span>
-          <span id="saveStatus" class="save-status" title="브라우저에 자동 저장됩니다">
-            <span class="save-dot"></span>
-            <span id="saveStatusText">자동 저장됨</span>
-          </span>
+          <button type="button" id="syncStatusBtn" class="save-status sync-status-btn" title="실시간 동기화 상태 확인">
+            <span id="saveDot" class="save-dot"></span>
+            <span id="saveStatusText">로컬 저장됨</span>
+          </button>
           <button type="button" id="undoBtn" class="icon-btn" title="실행 취소 (Ctrl+Z)" aria-label="실행 취소" disabled>
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11"/>
@@ -259,10 +260,30 @@
     </div>
   </div>
 
+  <!-- Sync Status / Setup Modal -->
+  <div id="syncModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="syncModalTitle">
+    <div class="modal-card sync-modal-card">
+      <div class="modal-header">
+        <h2 id="syncModalTitle">실시간 공동 편집 동기화</h2>
+        <button type="button" id="syncModalClose" class="icon-btn" aria-label="닫기">✕</button>
+      </div>
+      <div id="syncModalBody" class="sync-modal-body"></div>
+      <div class="modal-actions">
+        <button type="button" id="syncModalOk" class="btn-primary">확인</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
+  <!-- Firebase Compat SDKs (works on https:// and file://) -->
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+
   <script src="default-data.js"></script>
+  <script src="firebase-config.js"></script>
+  <script src="realtime-sync.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
