@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>임원진 워크스페이스</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Password Gate -->
+  <div id="authGate" class="auth-gate" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+    <div class="auth-card">
+      <div class="auth-emblem" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 11v2a2 2 0 0 0 2 2h1.5l4.2 4.2a1 1 0 0 0 1.7-.7V15h.6l6.8 2.6A1 1 0 0 0 21 16.7V7.3a1 1 0 0 0-1.2-.9L13 9H5a2 2 0 0 0-2 2z" fill="currentColor" fill-opacity="0.12"/>
+          <path d="M13 9v6"/>
+          <path d="M7.5 15l1.2 4.2a1.1 1.1 0 0 0 1.3.8h.8"/>
+        </svg>
+      </div>
+      <h1 id="authTitle" class="auth-title">임원진 워크스페이스</h1>
+      <p class="auth-subtitle">임원진 전용 페이지입니다. 비밀번호를 입력해 주세요.</p>
+
+      <form id="authForm" class="auth-form" autocomplete="off">
+        <div class="auth-input-wrap">
+          <input
+            id="authPassword"
+            type="password"
+            class="auth-input"
+            placeholder="비밀번호 입력"
+            autocomplete="current-password"
+            aria-label="비밀번호"
+            required
+          />
+          <button type="button" id="togglePasswordBtn" class="auth-eye-btn" aria-label="비밀번호 보기" title="비밀번호 보기">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/>
+              <circle cx="12" cy="12" r="3"/>
+            </svg>
+          </button>
+        </div>
+
+        <label class="auth-remember">
+          <input type="checkbox" id="authRemember" checked />
+          <span>이 브라우저에서 잠금 해제 유지</span>
+        </label>
+
+        <p id="authError" class="auth-error" role="alert" aria-live="polite"></p>
+
+        <button type="submit" class="auth-submit">입장하기</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Main Notion-style App Shell -->
+  <div id="appShell" class="app-shell hidden">
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebarBackdrop" class="sidebar-backdrop hidden"></div>
+
+    <!-- Sidebar -->
+    <aside id="sidebar" class="sidebar" aria-label="워크스페이스 사이드바">
+      <div class="sidebar-header">
+        <button type="button" id="workspaceHomeBtn" class="workspace-brand" title="홈 페이지로 이동">
+          <span class="workspace-avatar">M</span>
+          <span class="workspace-name" id="workspaceNameLabel">임원진 워크스페이스</span>
+        </button>
+        <button type="button" id="sidebarCloseBtn" class="icon-btn" title="사이드바 닫기" aria-label="사이드바 닫기">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m11 17-5-5 5-5"/><path d="m18 17-5-5 5-5"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="sidebar-search">
+        <svg class="search-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+        </svg>
+        <input id="sidebarSearchInput" type="search" placeholder="페이지·내용 검색..." aria-label="페이지 및 내용 검색" />
+      </div>
+
+      <div id="searchResultsBox" class="search-results hidden"></div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-section-header">
+          <span>페이지</span>
+          <button type="button" id="addPageSidebarBtn" class="icon-btn small" title="새 하위 페이지 추가" aria-label="새 하위 페이지 추가">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+              <path d="M12 5v14M5 12h14"/>
+            </svg>
+          </button>
+        </div>
+        <nav id="pageTree" class="page-tree" aria-label="페이지 목록"></nav>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="sidebar-section-header">
+          <span>백업 및 관리</span>
+        </div>
+        <button type="button" id="exportJsonBtn" class="sidebar-action-btn">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+          </svg>
+          <span>JSON 백업 내보내기</span>
+        </button>
+        <button type="button" id="importJsonBtn" class="sidebar-action-btn">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+          </svg>
+          <span>JSON 백업 불러오기</span>
+        </button>
+        <input type="file" id="importJsonInput" accept="application/json,.json" class="hidden" />
+        <button type="button" id="resetDataBtn" class="sidebar-action-btn danger">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>
+          </svg>
+          <span>초기 템플릿으로 재설정</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Workspace Area -->
+    <div class="main-area">
+      <!-- Top Header -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" id="sidebarOpenBtn" class="icon-btn" title="사이드바 열기" aria-label="사이드바 열기">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
+            </svg>
+          </button>
+          <nav id="breadcrumbs" class="breadcrumbs" aria-label="현재 경로"></nav>
+        </div>
+
+        <div class="topbar-right">
+          <span id="todoProgressPill" class="progress-pill hidden" title="현재 페이지 할 일 진행률"></span>
+          <span id="saveStatus" class="save-status" title="브라우저에 자동 저장됩니다">
+            <span class="save-dot"></span>
+            <span id="saveStatusText">자동 저장됨</span>
+          </span>
+          <button type="button" id="undoBtn" class="icon-btn" title="실행 취소 (Ctrl+Z)" aria-label="실행 취소" disabled>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11"/>
+            </svg>
+          </button>
+          <button type="button" id="themeToggleBtn" class="icon-btn" title="다크/라이트 모드 전환" aria-label="테마 전환">
+            <svg id="themeIconSun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="hidden">
+              <circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>
+            </svg>
+            <svg id="themeIconMoon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+            </svg>
+          </button>
+          <button type="button" id="lockBtn" class="lock-btn" title="화면 잠그기">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+            </svg>
+            <span>잠그기</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Page Scroll Container -->
+      <main id="editorScroll" class="editor-scroll">
+        <!-- Optional Page Cover -->
+        <div id="pageCover" class="page-cover hidden">
+          <div class="page-cover-controls">
+            <button type="button" id="changeCoverBtn" class="cover-pill-btn">커버 변경</button>
+            <button type="button" id="removeCoverBtn" class="cover-pill-btn">제거</button>
+          </div>
+        </div>
+
+        <article class="page-canvas">
+          <!-- Page Header -->
+          <div class="page-header">
+            <div class="page-hover-tools">
+              <button type="button" id="changeIconBtn" class="subtle-tool-btn">아이콘 변경</button>
+              <button type="button" id="toggleCoverBtn" class="subtle-tool-btn">커버 추가</button>
+              <a id="pageExternalLink" class="subtle-tool-btn hidden" href="#" target="_blank" rel="noopener noreferrer">원본 노션 열기 ↗</a>
+            </div>
+
+            <div class="page-title-row">
+              <button type="button" id="pageIconBtn" class="page-icon-btn" title="페이지 아이콘 변경" aria-label="페이지 아이콘 변경"></button>
+              <textarea
+                id="pageTitleInput"
+                class="page-title-input"
+                rows="1"
+                placeholder="제목 없음"
+                aria-label="페이지 제목"
+              ></textarea>
+            </div>
+
+            <div class="page-meta-row">
+              <span id="pageUpdatedAt" class="page-meta-text"></span>
+              <span class="page-meta-hint">· '/'를 입력하거나 왼쪽 '+' 버튼으로 블록을 추가하세요</span>
+            </div>
+          </div>
+
+          <!-- Blocks Container -->
+          <div id="blockList" class="block-list" role="list"></div>
+
+          <!-- Quick Add Bar & Clickable Bottom Space -->
+          <div class="quick-add-bar" aria-label="빠른 블록 추가">
+            <span class="quick-add-label">+ 블록 추가:</span>
+            <button type="button" class="quick-chip" data-add-type="callout">📢 콜아웃</button>
+            <button type="button" class="quick-chip" data-add-type="todo">☑️ 할 일</button>
+            <button type="button" class="quick-chip" data-add-type="h2">H2 소제목</button>
+            <button type="button" class="quick-chip" data-add-type="toggle">▸ 토글</button>
+            <button type="button" class="quick-chip" data-add-type="bullet">• 목록</button>
+            <button type="button" class="quick-chip" data-add-type="link">🔗 링크</button>
+            <button type="button" class="quick-chip" data-add-type="page_link">📄 하위 페이지</button>
+            <button type="button" class="quick-chip" data-add-type="divider">— 구분선</button>
+          </div>
+
+          <div id="canvasBottomSpacer" class="canvas-bottom-spacer" title="클릭하여 새 블록 작성"></div>
+        </article>
+      </main>
+    </div>
+  </div>
+
+  <!-- Slash Command / Add Block Popover -->
+  <div id="slashMenu" class="floating-menu hidden" role="menu" aria-label="블록 유형 선택">
+    <div class="menu-header">기본 블록</div>
+    <div id="slashMenuList" class="menu-list"></div>
+  </div>
+
+  <!-- Block Context Action Popover -->
+  <div id="blockMenu" class="floating-menu hidden" role="menu" aria-label="블록 작업 메뉴">
+    <div id="blockMenuContent"></div>
+  </div>
+
+  <!-- Icon Picker Popover -->
+  <div id="iconPicker" class="floating-menu icon-picker hidden" role="dialog" aria-label="아이콘 선택">
+    <div class="menu-header">아이콘 선택</div>
+    <div id="iconPickerGrid" class="icon-grid"></div>
+  </div>
+
+  <!-- External Link Modal -->
+  <div id="linkModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="linkModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="linkModalTitle">링크 추가</h2>
+        <button type="button" id="linkModalClose" class="icon-btn" aria-label="닫기">✕</button>
+      </div>
+      <form id="linkModalForm" class="modal-form">
+        <label class="field-label">
+          <span>표시 제목</span>
+          <input type="text" id="linkTitleInput" placeholder="예: 동아리 구글폼" required />
+        </label>
+        <label class="field-label">
+          <span>URL 주소</span>
+          <input type="url" id="linkUrlInput" placeholder="https://..." required />
+        </label>
+        <div class="modal-actions">
+          <button type="button" id="linkModalCancel" class="btn-secondary">취소</button>
+          <button type="submit" class="btn-primary">저장</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="default-data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
